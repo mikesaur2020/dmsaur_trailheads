@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, Rocket, XCircle } from 'lucide-react'
+import { ArrowLeft, Loader2, Rocket, Trash2, XCircle } from 'lucide-react'
 import {
+  deleteSubmission,
   getSubmission,
   publishSubmission,
   rejectSubmission,
@@ -55,6 +56,7 @@ export function AdminSubmission() {
 
   const [showPublish, setShowPublish] = useState(false)
   const [showReject, setShowReject] = useState(false)
+  const [showDelete, setShowDelete] = useState(false)
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -106,6 +108,20 @@ export function AdminSubmission() {
       setActionError('Publish failed. Please try again.')
       setBusy(false)
       setShowPublish(false)
+    }
+  }
+
+  async function doDelete() {
+    if (!sub || busy) return
+    setBusy(true)
+    setActionError(null)
+    try {
+      await deleteSubmission(sub.id)
+      navigate('/admin/queue')
+    } catch {
+      setActionError('Delete failed. Please try again.')
+      setBusy(false)
+      setShowDelete(false)
     }
   }
 
@@ -178,32 +194,44 @@ export function AdminSubmission() {
           Back to Queue
         </Link>
 
-        {actionable ? (
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShowReject(true)}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
-            >
-              <XCircle className="size-4" aria-hidden="true" />
-              Reject
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPublish(true)}
-              disabled={busy}
-              className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90 disabled:opacity-60"
-            >
-              <Rocket className="size-4" aria-hidden="true" />
-              Review &amp; Publish
-            </button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted">
-            This submission is <span className="font-medium">{sub.status.replace('_', ' ')}</span> — no actions available.
-          </p>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {!actionable && (
+            <p className="text-sm text-muted">
+              This submission is <span className="font-medium">{sub.status.replace('_', ' ')}</span>.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDelete(true)}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            Delete
+          </button>
+          {actionable && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowReject(true)}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-60"
+              >
+                <XCircle className="size-4" aria-hidden="true" />
+                Reject
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPublish(true)}
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand/90 disabled:opacity-60"
+              >
+                <Rocket className="size-4" aria-hidden="true" />
+                Review &amp; Publish
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {showPublish && (
@@ -217,6 +245,79 @@ export function AdminSubmission() {
       {showReject && (
         <RejectDialog busy={busy} onCancel={() => setShowReject(false)} onConfirm={doReject} />
       )}
+      {showDelete && (
+        <DeleteDialog
+          busy={busy}
+          wasPublished={!!sub.published_idea_id}
+          onCancel={() => setShowDelete(false)}
+          onConfirm={doDelete}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Destructive confirm for a permanent, non-reversible delete. */
+function DeleteDialog({
+  busy,
+  wasPublished,
+  onCancel,
+  onConfirm,
+}: {
+  busy: boolean
+  wasPublished: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-title"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-lg">
+        <h2 id="delete-title" className="text-lg font-semibold text-text">
+          Delete submission
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          This <span className="font-medium text-text">permanently deletes</span> the submission
+          and cannot be undone.
+          {wasPublished && (
+            <> It will also remove the published idea from the live site.</>
+          )}
+        </p>
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+            className="rounded-xl border border-line px-4 py-2 text-sm font-medium text-text hover:bg-surface-2 disabled:opacity-60"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!busy) onConfirm()
+            }}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+          >
+            {busy ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Deleting…
+              </>
+            ) : (
+              <>
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete permanently
+              </>
+            )}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

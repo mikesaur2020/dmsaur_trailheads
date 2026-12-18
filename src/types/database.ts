@@ -318,6 +318,10 @@ export interface Database {
         Args: { p_submission_id: string; p_note?: string | null }
         Returns: undefined
       }
+      delete_submission: {
+        Args: { p_submission_id: string }
+        Returns: undefined
+      }
       approve_submission: {
         Args: {
           p_submission_id: string

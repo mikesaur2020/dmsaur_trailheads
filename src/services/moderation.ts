@@ -108,6 +108,18 @@ export async function rejectSubmission(id: string, note: string | null): Promise
 }
 
 /**
+ * Permanently delete a submission via the gated delete_submission() RPC.
+ * If the submission had been published, its public idea is removed too (so it
+ * also leaves the live site). Hard delete — not reversible.
+ */
+export async function deleteSubmission(id: string): Promise<void> {
+  const { error } = await client().rpc('delete_submission', {
+    p_submission_id: id,
+  })
+  if (error) throw error
+}
+
+/**
  * Publish an approved submission via the existing publish_submission() path.
  * Returns the new public idea id.
  */
